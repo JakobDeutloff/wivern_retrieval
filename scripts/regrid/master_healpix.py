@@ -10,6 +10,10 @@ files = [
     "jed0001_atm_3d_wind_19790102T000000Z.nc",
     "jed0001_atm_3d_cloud_19790102T000000Z.nc",
     "jed0001_atm_3d_termo_19790102T000000Z.nc",
+    "jed0001_atm_2d_all_19790103T000000Z.nc",
+    "jed0001_atm_3d_wind_19790103T000000Z.nc",
+    "jed0001_atm_3d_cloud_19790103T000000Z.nc",
+    "jed0001_atm_3d_termo_19790103T000000Z.nc",
 ]
 
 for f in files:
