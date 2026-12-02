@@ -223,6 +223,6 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Folders 
-./presentation
-./plots
-
+/presentation
+/plots
+/docs

@@ -1,0 +1,236 @@
+<xarray.Dataset> Size: 2GB
+Dimensions:  (time: 49, cell: 12582912)
+Coordinates:
+  * time     (time) datetime64[ns] 392B 1979-01-02 ... 1979-01-03
+Dimensions without coordinates: cell
+Data variables:
+    rlut     (time, cell) float32 2GB dask.array<chunksize=(1, 12582912), meta=np.ndarray>
+    crs      int64 8B 0
+Attributes:
+    CDI:                  Climate Data Interface version 2.6.3 (https://mpime...
+    Conventions:          CF-1.6
+    number_of_grid_used:  55
+    grid_file_uri:        http://icon-downloads.mpimet.mpg.de/grids/public/mp...
+    uuidOfHGrid:          9a8d03ba-2027-11ef-a2ba-c74e1b4d7fe9
+    institution:          Max Planck Institute for Meteorology/Deutscher Wett...
+    title:                ICON simulation
+    source:               version: YYYY.MM; revision: icon-2026.10-34-gb7b224...
+    history:              /work/mh0731/m301049/icon/bin/icon at 20261124 173729
+    references:           see MPIM/DWD publications
+    comment:              Jakob Deutloff (m301049) on l20646 (Linux 4.18.0-55...
+written /work/mh0731/m301049/icon/experiments/jed0001/outdata/jed0001_rlut_hp.zarr
+Period: 1979-01-02 00:00:00 -> 1979-01-03 00:00:00
+BT levels (22): Td=190..232  Ts=192..235  deltaDetect=0.0  deltaSpread=1.0
+Mode: HEALPix model output (intake / Zarr)
+[HP-MODEL] jed0001: zoom=10 (nside=1024), 12,582,912 cells (global)
+[HP-ZARR] /work/mh0731/m301049/icon/experiments/jed0001/outdata/jed0001_rlut_hp.zarr: 49 time steps 1979-01-02 00:00:00 -> 1979-01-03 00:00:00
+[HP] Inferred temporal resolution: 30 min
+[HP] nside=1024  (res~3.4 arcmin, 12,582,912 pixels total)
+[HP] variable='rlut', platform='ICON jed0001', dt=30 min
+[HP] Building HEALPix domain...
+[HP] 8,089,600 HEALPix pixels inside domain
+[HP] Building neighbor table (once, vectorized)...
+[HP] Neighbor table ready: 8089600 pixels x 8 neighbors
+[HP-INTAKE] 'rlut' (wm-2) converted to BT, method 'poly': Tb = 0.00443828 Tf^2 - 0.543846 Tf + 129.544 (TOOCAN 2.08), Tf = (OLR/sigma)^0.25
+[HP-VZA] no VZA correction (vza_path not set)
+[HP-READ] 8,089,600 domain pixels, read as index list (12,582,912 cells), 8 parallel reads
+[HP] No slot table — building from Zarr time axis
+[HP] Output Zarr initialised: /work/mh0731/m301049/icon/experiments/jed0001/outdata/toocan/TOOCAN_jed0001_1979_nside1024.zarr  shape=(49, 8089600)
+Chunk length: 1 day, 0:30:00  (49 timesteps)
+Storage: SPARSE (valid BT <= 235 K kept), read_batch = 16 slots
+
+🔍 Estimated required memory: 8094.4 MB
+💾 Available memory         : 237167.7 MB
+✅ Memory check OK.
+Prefetch of the next volume: ON
+BT of the systems written in the output Zarr (store_BT): ON
+[PROGRESS] 1 volume(s) to process: 1979-01-02 00:00:00 -> 1979-01-03 00:00:00
+
+Processing window: 1979-01-02 00:00:00 -> 1979-01-03 00:00:00
+  [HP-READ] 49 slots read in 66.7 s (1.36 s/slot), total 68.7 s (sparse)
+[HP-SPARSE] 49 x 8089600 x 1 = 0.40 G voxels, 12,582,609 kept (BT <= 235.0 K: 3.17 %), 0.28 GB
+[MEM] detect_and_spread_sparse START         RSS    9.2 GB | peak   14.8 GB | avail  230.4 GB | + 118.4 s
+Min/Max BT: 181.8577880859375 341.66046142578125  |  49 x 8089600 x 1 = 0.40 G voxels, 12,582,609 kept (BT <= 235.0 K: 3.17 %), 0.28 GB
+
+>>> Threshold 190K - Next 192K
+[MEM] 190 K  step 1 spread (< 190 K)         RSS    9.2 GB | peak   14.8 GB | avail  230.4 GB | +   0.8 s
+[MEM] 190 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.3 s
+[MEM] 190 K  step 3 spread (<= 192 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+  nb_ConvSeeds = 7  (1.1 s)
+
+>>> Threshold 192K - Next 194K
+[MEM] 192 K  step 1 spread (< 192 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+[MEM] 192 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 192 K  step 3 spread (<= 194 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+  nb_ConvSeeds = 17  (0.1 s)
+
+>>> Threshold 194K - Next 196K
+[MEM] 194 K  step 1 spread (< 194 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+[MEM] 194 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 194 K  step 3 spread (<= 196 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+  nb_ConvSeeds = 37  (0.1 s)
+
+>>> Threshold 196K - Next 198K
+[MEM] 196 K  step 1 spread (< 196 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+[MEM] 196 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 196 K  step 3 spread (<= 198 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+  nb_ConvSeeds = 73  (0.1 s)
+
+>>> Threshold 198K - Next 200K
+[MEM] 198 K  step 1 spread (< 198 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+[MEM] 198 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 198 K  step 3 spread (<= 200 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+  nb_ConvSeeds = 141  (0.1 s)
+
+>>> Threshold 200K - Next 202K
+[MEM] 200 K  step 1 spread (< 200 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+[MEM] 200 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 200 K  step 3 spread (<= 202 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+  nb_ConvSeeds = 240  (0.1 s)
+
+>>> Threshold 202K - Next 204K
+[MEM] 202 K  step 1 spread (< 202 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+[MEM] 202 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 202 K  step 3 spread (<= 204 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+  nb_ConvSeeds = 392  (0.1 s)
+
+>>> Threshold 204K - Next 206K
+[MEM] 204 K  step 1 spread (< 204 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+[MEM] 204 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 204 K  step 3 spread (<= 206 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+  nb_ConvSeeds = 557  (0.1 s)
+
+>>> Threshold 206K - Next 208K
+[MEM] 206 K  step 1 spread (< 206 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+[MEM] 206 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 206 K  step 3 spread (<= 208 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+  nb_ConvSeeds = 772  (0.2 s)
+
+>>> Threshold 208K - Next 210K
+[MEM] 208 K  step 1 spread (< 208 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+[MEM] 208 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 208 K  step 3 spread (<= 210 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+  nb_ConvSeeds = 1081  (0.2 s)
+
+>>> Threshold 210K - Next 212K
+[MEM] 210 K  step 1 spread (< 210 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.0 s
+[MEM] 210 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.2 s
+[MEM] 210 K  step 3 spread (<= 212 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+  nb_ConvSeeds = 1432  (0.3 s)
+
+>>> Threshold 212K - Next 214K
+[MEM] 212 K  step 1 spread (< 212 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 212 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.2 s
+[MEM] 212 K  step 3 spread (<= 214 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+  nb_ConvSeeds = 1861  (0.3 s)
+
+>>> Threshold 214K - Next 216K
+[MEM] 214 K  step 1 spread (< 214 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 214 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.2 s
+[MEM] 214 K  step 3 spread (<= 216 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+  nb_ConvSeeds = 2409  (0.4 s)
+
+>>> Threshold 216K - Next 218K
+[MEM] 216 K  step 1 spread (< 216 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 216 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.3 s
+[MEM] 216 K  step 3 spread (<= 218 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.2 s
+  nb_ConvSeeds = 3095  (0.5 s)
+
+>>> Threshold 218K - Next 220K
+[MEM] 218 K  step 1 spread (< 218 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 218 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.4 s
+[MEM] 218 K  step 3 spread (<= 220 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.2 s
+  nb_ConvSeeds = 3932  (0.7 s)
+
+>>> Threshold 220K - Next 222K
+[MEM] 220 K  step 1 spread (< 220 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.1 s
+[MEM] 220 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.5 s
+[MEM] 220 K  step 3 spread (<= 222 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.3 s
+  nb_ConvSeeds = 4927  (0.9 s)
+
+>>> Threshold 222K - Next 224K
+[MEM] 222 K  step 1 spread (< 222 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.2 s
+[MEM] 222 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.6 s
+[MEM] 222 K  step 3 spread (<= 224 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.3 s
+  nb_ConvSeeds = 6199  (1.1 s)
+
+>>> Threshold 224K - Next 226K
+[MEM] 224 K  step 1 spread (< 224 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.2 s
+[MEM] 224 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.8 s
+[MEM] 224 K  step 3 spread (<= 226 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.5 s
+  nb_ConvSeeds = 7627  (1.5 s)
+
+>>> Threshold 226K - Next 228K
+[MEM] 226 K  step 1 spread (< 226 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.3 s
+[MEM] 226 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   1.0 s
+[MEM] 226 K  step 3 spread (<= 228 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.6 s
+  nb_ConvSeeds = 9306  (1.9 s)
+
+>>> Threshold 228K - Next 230K
+[MEM] 228 K  step 1 spread (< 228 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.4 s
+[MEM] 228 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   1.3 s
+[MEM] 228 K  step 3 spread (<= 230 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.7 s
+  nb_ConvSeeds = 11228  (2.4 s)
+
+>>> Threshold 230K - Next 232K
+[MEM] 230 K  step 1 spread (< 230 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.5 s
+[MEM] 230 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   1.6 s
+[MEM] 230 K  step 3 spread (<= 232 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.8 s
+  nb_ConvSeeds = 13216  (3.0 s)
+
+>>> Threshold 232K - Next 235K
+[MEM] 232 K  step 1 spread (< 232 K)         RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.6 s
+[MEM] 232 K  step 2 detection                RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   2.0 s
+[MEM] 232 K  step 3 spread (<= 235 K)        RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   1.0 s
+  nb_ConvSeeds = 15331  (3.6 s)
+[MEM] detect_and_spread_sparse END (final spread) RSS    9.4 GB | peak   14.8 GB | avail  230.2 GB | +   0.7 s
+Total runtime: 19.66 s
+  [HP] Wrote 49 timesteps (offset 0-48)
+[PROGRESS] volume 1/1 (100.0 %) done up to 1979-01-03 00:00:00 | this volume 1.8 min | elapsed 0.0 h | remaining ~0.0 h | ETA 2026-12-01 15:25
+
+TOOCAN run complete.
+[HP] Zarr metadata consolidated.
+[TRACK] BT read from: the labels Zarr (variable BT, input data not read)
+[TRACK] 1 file(s) (period) for 1979-01-02 00:00:00 -> 1979-01-03 00:00:00 | data read once: 1979-01-02 00:00:00 -> 1979-01-03 00:00:00 (49 slots) | 8,089,600 pixels, nside 1024
+[HP-MODEL] jed0001: zoom=10 (nside=1024), 12,582,912 cells (global)
+[HP-ZARR] /work/mh0731/m301049/icon/experiments/jed0001/outdata/jed0001_rlut_hp.zarr: 49 time steps 1979-01-02 00:00:00 -> 1979-01-03 00:00:00
+[TRACK] 'rlut' converted to BT: Tb = 0.00443828 Tf^2 - 0.543846 Tf + 129.544 (TOOCAN 2.08), Tf = (OLR/sigma)^0.25
+[HP] Inferred temporal resolution: 30 min
+[HP-READ] 8,089,600 domain pixels, read as index list (12,582,912 cells), 8 parallel reads
+[TRACK] read up to 1979-01-02 23:30:00 | batch 1/2 | 0.2 min, ~0 min left
+[TRACK] read up to 1979-01-03 00:00:00 | batch 2/2 | 0.2 min, ~0 min left
+[TRACK] warning: data end at 1979-01-03 00:00:00, 1979-01 written with a shorter margin
+[TRACK] 1979-01-02 -> 1979-01-03: 15330 DCS initiated (15330 labels seen)
+✔ Saved: /work/mh0731/m301049/icon/experiments/jed0001/outdata/toocan/FileTracking_NETCDF/1979/TOOCAN-ICON-jed0001-19790102-19790103.nc
+[TRACK] done in 0.3 min
+
+********************************************************************************
+*                                                                              *
+*  This is the automated job summary provided by DKRZ.                         *
+*  If you encounter problems, need assistance or have any suggestion, please   *
+*  write an email to                                                           *
+*                                                                              *
+*  --  support@dkrz.de --                                                      *
+*                                                                              *
+*                       We hope you enjoyed the DKRZ supercomputer LEVANTE ... *
+*
+* JobID            : 29411900
+* JobName          : toocan_jed0001                                    
+* Account          : bu1562
+* User             : m301049 (40201), um0878 (1501)                    
+* Partition        : compute
+* QOS              : normal
+* Nodelist         : l20583 (1)                                                
+* Submit date      : 2026-12-01T15:22:31
+* Start time       : 2026-12-01T15:22:51
+* End time         : 2026-12-01T15:26:28
+* Elapsed time     : 00:03:37 (Timelimit=02:00:00)                     
+* Command          : scripts/toocan/run_toocan.sh
+* WorkDir          : /home/m/m301049/wivern_retrieval/scripts/toocan
+*
+* StepID | JobName      NodeHours    MaxRSS [Byte] (@task)
+* ------------------------------------------------------------------------------
+* batch  | batch             0.06
+* extern | extern           0.061                       ()
+* ------------------------------------------------------------------------------
+

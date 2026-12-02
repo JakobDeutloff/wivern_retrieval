@@ -1,0 +1,2 @@
+/home/m/m301049/.conda/envs/toocan/lib/python3.11/site-packages/pyproj/network.py:59: UserWarning: pyproj unable to set PROJ database path.
+  _set_context_ca_bundle_path(ca_bundle_path)

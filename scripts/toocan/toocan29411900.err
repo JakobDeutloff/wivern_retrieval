@@ -1,0 +1,19 @@
++ PY=/home/m/m301049/.conda/envs/toocan/bin/python
++ TOOCAN_ROOT=/home/m/m301049/toocan-python
++ HERE=/home/m/m301049/wivern_retrieval/scripts/toocan
++ ZARR_IN=/work/mh0731/m301049/icon/experiments/jed0001/outdata/jed0001_rlut_hp.zarr
++ OUTDIR=/work/mh0731/m301049/icon/experiments/jed0001/outdata/toocan
++ export PYTHONNOUSERSITE=1
++ PYTHONNOUSERSITE=1
++ export PYTHONPATH=/home/m/m301049/toocan-python
++ PYTHONPATH=/home/m/m301049/toocan-python
++ '[' '!' -d /work/mh0731/m301049/icon/experiments/jed0001/outdata/jed0001_rlut_hp.zarr ']'
++ /home/m/m301049/.conda/envs/toocan/bin/python -u /home/m/m301049/wivern_retrieval/scripts/toocan/extract_rlut.py /work/mh0731/m301049/icon/experiments/jed0001/outdata/jed0001_rlut_hp.zarr
+/home/m/m301049/.conda/envs/toocan/lib/python3.11/site-packages/zarr/api/asynchronous.py:247: ZarrUserWarning: Consolidated metadata is currently not part in the Zarr format 3 specification. It may not be supported by other zarr implementations and may change in the future.
+  warnings.warn(
++ mkdir -p /work/mh0731/m301049/icon/experiments/jed0001/outdata/toocan
++ cd /home/m/m301049/toocan-python/toocan
++ /home/m/m301049/.conda/envs/toocan/bin/python -u run_toocan.py /home/m/m301049/wivern_retrieval/scripts/toocan/fileparam_TOOCAN_jed0001.dat /home/m/m301049/wivern_retrieval/scripts/toocan/fileparam_GEO_jed0001.dat 1979 01 02 00 00 1979 01 03 00 00 -180 180.5 -40 40
+/home/m/m301049/.conda/envs/toocan/lib/python3.11/site-packages/zarr/api/asynchronous.py:247: ZarrUserWarning: Consolidated metadata is currently not part in the Zarr format 3 specification. It may not be supported by other zarr implementations and may change in the future.
+  warnings.warn(
++ /home/m/m301049/.conda/envs/toocan/bin/python -u run_write_filetracking.py /home/m/m301049/wivern_retrieval/scripts/toocan/fileparam_TOOCAN_jed0001.dat /home/m/m301049/wivern_retrieval/scripts/toocan/fileparam_GEO_jed0001.dat 1979 01 02 00 00 1979 01 03 00 00 /work/mh0731/m301049/icon/experiments/jed0001/outdata/toocan/TOOCAN_jed0001_1979_nside1024.zarr split=period

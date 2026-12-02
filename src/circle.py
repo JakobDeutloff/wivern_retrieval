@@ -83,13 +83,14 @@ def subsample_circle(circ, n):
 
     The ordered cells are split into ``n`` contiguous arcs; the middle cell of
     each arc is kept and gets the summed weight of its arc, i.e. the fraction
-    of the circle it represents.
+    of the circle it represents. ``position`` is the index of each kept cell
+    along ``circ``, for selecting the same points from data on the circle.
     """
     blocks = np.array_split(np.arange(circ.sizes["cell"]), n)
-    keep = [b[len(b) // 2] for b in blocks]
+    keep = np.array([b[len(b) // 2] for b in blocks])
     weight = [circ["weight"].values[b].sum() for b in blocks]
     sub = circ.isel(cell=keep)
-    return sub.assign(weight=("cell", np.asarray(weight)))
+    return sub.assign(weight=("cell", np.asarray(weight)), position=("cell", keep))
 
 
 def _position(lon, lat, lon0, lat0):

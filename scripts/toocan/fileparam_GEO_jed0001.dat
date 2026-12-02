@@ -1,0 +1,11 @@
+############################ ICON jed0001 (local Zarr, HEALPix zoom 10) ############################
+zarr_url       = /work/mh0731/m301049/icon/experiments/jed0001/outdata/jed0001_rlut_hp.zarr
+experiment     = jed0001
+zoom           = 10
+variable       = rlut
+olr_to_bt      = auto
+model_name     = ICON
+
+################## Reading ##################
+read_workers = 8
+prefetch     = True
