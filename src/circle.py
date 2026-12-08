@@ -3,7 +3,7 @@ import numpy as np
 import healpy as hp
 import xarray as xr
 
-EARTH_RADIUS = 6_371_000  # m
+from src.constants import EARTH_RADIUS, G, RD  # noqa: F401 (re-exported)
 
 
 def get_circle(nside, lon0=163, lat0=9, radius=400_000):
@@ -113,10 +113,6 @@ def _position(lon, lat, lon0, lat0):
         np.cos(phi) * np.sin(phi0) - np.sin(phi) * np.cos(phi0) * np.cos(lam0 - lam),
     )
     return dist, bearing_from_centre, bearing_to_centre + np.pi
-
-
-RD = 287.04  # gas constant of dry air, J kg-1 K-1
-G = 9.80665  # gravitational acceleration, m s-2
 
 
 MIN_POINTS = 6  # minimum number of valid points per level (as in pydropsonde)

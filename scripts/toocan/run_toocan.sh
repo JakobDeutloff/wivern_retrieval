@@ -2,7 +2,6 @@
 #SBATCH --job-name=toocan
 #SBATCH --partition=shared
 #SBATCH --account=bu1562
-#SBATCH --array=0-2
 #SBATCH --cpus-per-task=64
 #SBATCH --mem=60G
 #SBATCH --time=2-00:00:00

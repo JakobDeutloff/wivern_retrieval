@@ -1,0 +1,106 @@
+"""Helpers for fields on a nested HEALPix grid (1D numpy arrays over all cells)."""
+from functools import cache
+
+import healpy as hp
+import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+
+from src.constants import EARTH_RADIUS
+
+
+def cell_area(zoom):
+    """Area of one cell at ``zoom`` (km2)."""
+    return hp.nside2pixarea(hp.order2nside(zoom)) * (EARTH_RADIUS / 1e3) ** 2
+
+
+def resolution(zoom):
+    """Approximate cell size at ``zoom`` (km), the square root of the cell area."""
+    return hp.nside2resol(hp.order2nside(zoom)) * EARTH_RADIUS / 1e3
+
+
+def block_mean(x, zoom_from, zoom_to):
+    """Mean over the nested children of each cell at ``zoom_to`` (no NaN handling)."""
+    return x.reshape(-1, 4 ** (zoom_from - zoom_to)).mean(1)
+
+
+def coarsen_all(x, zoom):
+    """NaN-aware block means of a field at ``zoom`` and at all coarser zooms.
+
+    Returns {zoom: field}; a cell is NaN where all its children are NaN.
+    """
+    ok = np.isfinite(x)
+    s, n = np.where(ok, x, 0.0), ok.astype("f8")
+    out = {}
+    for z in range(zoom, -1, -1):
+        with np.errstate(invalid="ignore"):
+            out[z] = s / n
+        s, n = s.reshape(-1, 4).sum(1), n.reshape(-1, 4).sum(1)
+    return out
+
+
+def coarsen(x, zoom_from, zoom_to):
+    """NaN-aware block mean of a field from ``zoom_from`` to ``zoom_to``."""
+    return coarsen_all(x, zoom_from)[zoom_to]
+
+
+@cache
+def lat_band(zoom, lat_max):
+    """Boolean mask of the cells whose centre lies within +-lat_max (deg)."""
+    nside = hp.order2nside(zoom)
+    _, lat = hp.pix2ang(nside, np.arange(hp.nside2npix(nside)), nest=True, lonlat=True)
+    return np.abs(lat) <= lat_max
+
+
+def masks_all(mask, zoom, zmax, min_frac=0.5):
+    """A boolean mask at ``zoom`` carried to all zooms 0 .. zmax.
+
+    Finer zooms inherit the mask of their parent; at coarser zooms a cell is
+    True if at least ``min_frac`` of its children at ``zoom`` are True.
+    """
+    out = {}
+    for z in range(zmax + 1):
+        if z >= zoom:
+            out[z] = np.repeat(mask, 4 ** (z - zoom))
+        else:
+            out[z] = block_mean(mask.astype("f8"), zoom, z) >= min_frac
+    return out
+
+
+@cache
+def neighbours(zoom):
+    """The 8 neighbours of every cell, shape (8, npix); -1 where a cell has only 7."""
+    nside = hp.order2nside(zoom)
+    return hp.get_all_neighbours(nside, np.arange(hp.nside2npix(nside)), nest=True)
+
+
+def label_objects(mask, zoom):
+    """Connected objects of a boolean mask (cells linked through their 8 neighbours).
+
+    Returns ``labels`` (per cell: -1 outside the mask, else object 0 .. n-1)
+    and the number of cells of each object.
+    """
+    idx = np.flatnonzero(mask)
+    pos = np.full(mask.size, -1)
+    pos[idx] = np.arange(idx.size)
+    nb = neighbours(zoom)[:, idx]
+    ok = (nb >= 0) & mask[np.where(nb >= 0, nb, 0)]
+    rows = np.broadcast_to(np.arange(idx.size), nb.shape)[ok]
+    graph = coo_matrix((np.ones(rows.size, bool), (rows, pos[nb[ok]])),
+                       shape=(idx.size, idx.size))
+    n, lab = connected_components(graph, directed=False)
+    labels = np.full(mask.size, -1)
+    labels[idx] = lab
+    return labels, np.bincount(lab, minlength=n)
+
+
+def drop_objects(labels, keep):
+    """Remove the objects where ``keep`` is False and renumber the rest 0 .. n-1."""
+    new = np.where(keep, np.cumsum(keep) - 1, -1)
+    return np.where(labels >= 0, new[labels], -1)
+
+
+def per_object(labels, n, weights=None):
+    """Sum of ``weights`` (or the number of cells) per object 0 .. n-1."""
+    sel = labels >= 0
+    return np.bincount(labels[sel], None if weights is None else weights[sel], minlength=n)
