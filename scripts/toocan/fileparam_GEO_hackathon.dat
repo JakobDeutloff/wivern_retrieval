@@ -1,0 +1,13 @@
+############ Global hackathon run, hourly OLR at zoom 9 (local Zarr from extract_olr.py) ############
+;Placeholders are filled in by run_toocan.sh
+zarr_url       = @ZARR@
+experiment     = @EXP@
+zoom           = 9
+variable       = rlut
+olr_to_bt      = auto
+olr_to_bt_method = poly
+model_name     = @MODEL@
+
+################## Reading ##################
+read_workers = 8
+prefetch     = True

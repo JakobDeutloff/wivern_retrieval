@@ -1,38 +1,52 @@
 #!/bin/bash
-#SBATCH --job-name=toocan_jed0001
-#SBATCH --output=toocan%j.out
-#SBATCH --error=toocan%j.err
-#SBATCH --time=02:00:00
-#SBATCH --nodes=1
-#SBATCH --mem=0
-#SBATCH --partition=compute
+#SBATCH --job-name=toocan
+#SBATCH --partition=shared
 #SBATCH --account=bu1562
+#SBATCH --array=0-2
+#SBATCH --cpus-per-task=64
+#SBATCH --mem=60G
+#SBATCH --time=2-00:00:00
+#SBATCH --output=logs/toocan_%A_%a.log
 
-# Usage (from the repo root): sbatch --chdir=scripts/toocan scripts/toocan/run_toocan.sh
-set -o errexit -o nounset -o pipefail -o xtrace
-
-PY=/home/m/m301049/.conda/envs/toocan/bin/python
-TOOCAN_ROOT=/home/m/m301049/toocan-python
-HERE=/home/m/m301049/wivern_retrieval/scripts/toocan
-ZARR_IN=/work/mh0731/m301049/icon/experiments/jed0001/outdata/jed0001_rlut_hp.zarr
-OUTDIR=/work/mh0731/m301049/icon/experiments/jed0001/outdata/toocan
-
-export PYTHONNOUSERSITE=1
+# TOOCAN on the hourly OLR of one model (array task): segmentation of
+# $START .. $END over 40S-40N, then one tracking file per month.
+# Submit through submit.sh.
+#
+# Resume an interrupted segmentation: RESUME=<date already written, e.g. the
+# start of the last complete volume in the log> sbatch --array=<i> run_toocan.sh
+set -o errexit -o nounset -o pipefail
+source /home/m/m301049/wivern_retrieval/scripts/toocan/common.sh
 export PYTHONPATH=$TOOCAN_ROOT
 
-# 0) rlut -> Zarr (only once)
-if [ ! -d "$ZARR_IN" ]; then
-    $PY -u $HERE/extract_rlut.py $ZARR_IN
-fi
-mkdir -p $OUTDIR
+TRACK_SPLIT=${TRACK_SPLIT:-monthly}
+STORE=$OUTDIR/TOOCAN_${EXP}_${START:0:4}_nside512.zarr
 
-cd $TOOCAN_ROOT/toocan
+# parameter files of this run, kept next to the output
+mkdir -p "$OUTDIR/config"
+P_TOOCAN=$OUTDIR/config/fileparam_TOOCAN_$EXP.dat
+P_GEO=$OUTDIR/config/fileparam_GEO_$EXP.dat
+sed -e "s|@OUTDIR@|$OUTDIR|" -e "s|@VOLUME@|$VOLUME|" -e "s|@OVERLAP@|$OVERLAP|" "$HERE/fileparam_TOOCAN_hackathon.dat" > "$P_TOOCAN"
+sed -e "s|@ZARR@|$ZARR|" -e "s|@EXP@|$EXP|" -e "s|@MODEL@|$NAME|" "$HERE/fileparam_GEO_hackathon.dat" > "$P_GEO"
 
-# 1) segmentation, 40S-40N
-$PY -u run_toocan.py $HERE/fileparam_TOOCAN_jed0001.dat $HERE/fileparam_GEO_jed0001.dat \
-    1979 01 02 00 00  1979 01 03 00 00  -180 180.5 -40 40
+# ISO hour (2020-03-01T01) -> "2020-03-01 01:00" for date, and "YYYY MM DD HH MM" for TOOCAN
+iso() { echo "${1/T/ }:00"; }
+d() { date -u -d "$1" "+%Y %m %d %H %M"; }
+SEG_START=$(d "$(iso "${RESUME:-$START}")")
+SEG_END=$(d "$(iso "$END")")
+# tracking: from the first day of the first month to the hour before END
+TRACK_START=$(date -u -d "${START:0:7}-01 00:00" "+%Y %m %d %H %M")
+TRACK_END=$(d "$(iso "$END") 1 hour ago")
 
-# 2) tracking files, one file for the whole period
-$PY -u run_write_filetracking.py $HERE/fileparam_TOOCAN_jed0001.dat $HERE/fileparam_GEO_jed0001.dat \
-    1979 01 02 00 00  1979 01 03 00 00 \
-    $OUTDIR/TOOCAN_jed0001_1979_nside1024.zarr split=period
+[ -d "$ZARR" ] || { echo "ERROR: no OLR store $ZARR"; exit 1; }
+cd "$TOOCAN_ROOT/toocan"
+
+echo "$(date) segmentation $EXP: $SEG_START -> $SEG_END ${RESUME:+(resume of $STORE)}"
+# shellcheck disable=SC2086
+$PY_TOOCAN -u run_toocan.py "$P_TOOCAN" "$P_GEO" $SEG_START $SEG_END -180 180.5 -40 40 \
+    ${RESUME:+"$STORE"}
+
+echo "$(date) tracking $EXP: $TRACK_START -> $TRACK_END"
+# shellcheck disable=SC2086
+$PY_TOOCAN -u run_write_filetracking.py "$P_TOOCAN" "$P_GEO" $TRACK_START $TRACK_END \
+    "$STORE" split="$TRACK_SPLIT"
+echo "$(date) done"

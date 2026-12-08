@@ -1,0 +1,23 @@
+;##################  Version of the TOOCAN algorithm   #####################
+version = 3.1-hp
+
+;################## Output directory (filled in by run_toocan.sh)   #####################
+pathout_TOOCAN = @OUTDIR@/
+
+;################## Parameters of the TOOCAN algorithm   #####################
+;Same thresholds as TOOCAN 2.08 / nextGEMS
+TabBT_Td = 190,192,194,196,198,200,202,204,206,208,210,212,214,216,218,220,222,224,226,228,230,232
+TabBT_Ts = 192,194,196,198,200,202,204,206,208,210,212,214,216,218,220,222,224,226,228,230,232,235
+deltaBT_Detect  = 0
+deltaBT_Spread  = 1
+
+;Seeds: minAreaSeed in km2 (about 4 pixels at zoom 9). Time counts are in time
+;steps of the 1-h input: minLifetime = 2 h, volumes of VolumeImage steps, overlap of overlap_window_size steps
+minAreaSeed    = 625
+minLifetime    = 2
+firstlabel     = 1
+
+VolumeImage = @VOLUME@
+overlap_window_size = @OVERLAP@
+
+nbMaxCluster = 1500000
