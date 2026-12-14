@@ -1,7 +1,8 @@
 # %% imports
-# PDF of instantaneous w at 500 hPa in the tropics, per HEALPix zoom level, for
+# PDF of instantaneous w at 300 hPa in the tropics, per HEALPix zoom level, for
 # the global hackathon (DYAMOND3, 2020) runs with instantaneous 3D w (SIMS in
-# src/hackathon.py).
+# src/hackathon.py), from all 1460 common 6-hourly snapshots (TIMES_ALL): the
+# coarse zooms have few cells per snapshot (zoom 3: 384 in the tropics).
 #
 # Every run is read at its highest zoom and coarsened by block means over the
 # nested HEALPix children (NaN-aware), so all runs are coarsened the same way.
@@ -11,78 +12,102 @@
 # Tropics: cells whose centre lies within +-LAT_MAX. HEALPix cells have equal
 # area, so no area weights are needed.
 #
-# Needs the "hackathon" env: /home/m/m301049/.conda/envs/hackathon/bin/python
+# Reads are grouped by time chunk (time_blocks): ICON gh and NICAM store 4 time
+# steps per chunk, ARP-GEM 28. Blocks run in forked processes (sum_over_blocks).
+# IFS omega -> w uses the density from zoom-7 T and q (RHO_ZOOM): ~2x faster for
+# IFS than zoom 11, rms error 0.5 %.
+#
+# Needs the "hackathon3" env (zarr 3 for hsc0021) and a compute node, ~1 h.
+# Run it as a script in a fresh process: in a session that has already opened
+# the stores, every worker would inherit them.
+#   sbatch --partition=compute --account=bu1562 --nodes=1 --exclusive --time=08:00:00 \
+#     --output=/work/mh0731/m301049/hackathon/logs/large_scale_vel_%j.log \
+#     --wrap="/home/m/m301049/.conda/envs/hackathon3/bin/python scripts/hackathon/large_scale_vel.py"
 import os
+import shutil
 import sys
-from concurrent.futures import ThreadPoolExecutor
 
 import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
 
 sys.path.insert(0, "/home/m/m301049/wivern_retrieval")
-from src.hackathon import COLORS, LAT_MAX, SIMS, TIMES, open_3d, w_snapshot
+from src.hackathon import COLORS, LAT_MAX, SIMS, TIMES_ALL, open_3d, sum_over_blocks, w_block
 from src.healpix_tools import coarsen_all, lat_band
 from src.plotting import despine, savefig, zoom_label
-from src.w_pdf import W_EDGES, binned, plot_edges, zoom_counts
+from src.w_pdf import W_EDGES, binned_cut, tail_edges, zoom_counts
 
-# %% open all runs (lazy, only metadata is read)
-for name in SIMS:
-    da = open_3d(name)[SIMS[name]["var"]]
-    print(f"{name:24s} {da.attrs.get('units')!s:9s} {dict(da.sizes)} "
-          f"{str(da.time.values[0])[:16]} .. {str(da.time.values[-1])[:16]}")
-
-# %% PDF: compute the histograms (about 30 min, cached in HIST_FILE)
-P_W = 500  # hPa
+# %% PDF: compute the histograms (cached in HIST_FILE)
+# One run after the other (sum_over_blocks: a fresh pool of forked processes
+# per run). A run's counts are saved in PART_DIR when it is done; an
+# interrupted computation resumes from there.
+P_W = 300  # hPa
 ZOOMS = range(0, 12)
-HIST_FILE = "/work/mh0731/m301049/hackathon/w500_tropics_hist.nc"
+RHO_ZOOM = 7  # IFS: zoom of T and q for the density in omega -> w
+HIST_FILE = f"/work/mh0731/m301049/hackathon/w{P_W}_tropics_hist_all.nc"
+PART_DIR = HIST_FILE.removesuffix(".nc") + "_parts"
 RECOMPUTE = False
+N_WORKERS = 24  # processes per run; IFS: ~5 GB metadata + ~3 GB per block
+MASKS = {z: lat_band(z, LAT_MAX) for z in ZOOMS}
 
 
-def histograms(name):
-    """Counts (zoom, bin) of tropical w at P_W over TIMES; NaN above the max zoom."""
+def block_counts(task):
+    """Counts (zoom, bin) of tropical w at P_W, summed over ``times`` (one time
+    chunk of the run); NaN above the run's highest zoom. ``task``: (name, times)."""
+    name, times = task
     zmax = SIMS[name]["zoom"]
-    masks = {z: lat_band(z, LAT_MAX) for z in ZOOMS}
-    counts = 0
-    for i, t in enumerate(TIMES):
-        counts = counts + zoom_counts(coarsen_all(w_snapshot(name, t, P_W), zmax), masks,
-                                      len(ZOOMS))
-        print(f"{SIMS[name]['label']}: {i + 1}/{len(TIMES)} {t}", flush=True)
+    w = w_block(name, times, P_W, rho_zoom=RHO_ZOOM)
+    return sum(zoom_counts(coarsen_all(x, zmax), MASKS, len(ZOOMS)) for x in w)
+
+
+def run_counts(name):
+    """Counts (zoom, bin) of one run summed over TIMES_ALL (cached in PART_DIR)."""
+    part = f"{PART_DIR}/{name}.npy"
+    if os.path.exists(part):
+        return np.load(part)
+    counts = sum_over_blocks(name, TIMES_ALL, block_counts, N_WORKERS)
+    os.makedirs(PART_DIR, exist_ok=True)
+    np.save(part, counts)
     return counts
 
 
 if RECOMPUTE or not os.path.exists(HIST_FILE):
-    with ThreadPoolExecutor(len(SIMS)) as pool:  # I/O bound, one thread per run
-        counts = dict(zip(SIMS, pool.map(histograms, SIMS)))
+    if RECOMPUTE:
+        shutil.rmtree(PART_DIR, ignore_errors=True)
+    counts = {name: run_counts(name) for name in SIMS}
     hist = xr.Dataset(
         {"counts": (("simulation", "zoom", "bin"), np.stack([counts[n] for n in SIMS]))},
         coords={"simulation": list(SIMS), "zoom": list(ZOOMS),
                 "bin_lower": ("bin", W_EDGES[:-1]), "bin_upper": ("bin", W_EDGES[1:])},
         attrs={"description": f"histograms of w (m s-1) at {P_W} hPa, "
-                              f"|lat| <= {LAT_MAX}, block means of the highest zoom",
-               "times": " ".join(str(t) for t in TIMES)},
+                              f"|lat| <= {LAT_MAX}, block means of the highest zoom; "
+                              f"IFS: density from T, q at zoom {RHO_ZOOM}",
+               "times": f"{TIMES_ALL[0]} .. {TIMES_ALL[-1]} every 6 h ({len(TIMES_ALL)})"},
     )
-    os.makedirs(os.path.dirname(HIST_FILE), exist_ok=True)
     hist.to_netcdf(HIST_FILE)
+    shutil.rmtree(PART_DIR)
 hist = xr.open_dataset(HIST_FILE)
 
+# %% the runs (lazy, only metadata is read; after the computation, see above)
+for name in SIMS:
+    da = open_3d(name)[SIMS[name]["var"]]
+    print(f"{name:24s} {da.attrs.get('units')!s:9s} {dict(da.sizes)} "
+          f"{str(da.time.values[0])[:16]} .. {str(da.time.values[-1])[:16]}")
+
 # %% PDF: plotting settings and helpers
-# Linear bins: N_BINS equal bins between two quantiles of w. The y-axis is the
-# fraction of all samples of a run in a bin; with the same number of bins in
-# every panel these fractions compare across panels. A curve sums to slightly
-# less than 1, since the tails outside the quantiles are not shown. Empty bins
-# are gaps. The lower y limit is just below the smallest plotted value.
-# Zooms: one blue ramp, light (coarse) to dark (fine)
-ZOOM_COLORS = dict(zip(range(3, 12), ["#9dc8f7", "#84b9f3", "#6aabf1", "#519ced", "#338ced",
-                                      "#2370cd", "#1757ac", "#0f4a96", "#0e3d7e"]))
+# Linear bins: N_BINS + 1 equal bins per panel, one centred on w = 0
+# (tail_edges). Each curve is cut where fewer than N_TAIL samples of its run and
+# zoom lie beyond (tail_limits), so the x range grows with the sample size; a
+# panel spans the widest curve. The y-axis is the fraction of all samples of a
+# run in a bin; with the same number of bins in every panel these fractions
+# compare across panels. Empty bins are gaps. The
+# lower y limit is just below the smallest plotted value.
 N_BINS = 40
+N_TAIL = 10  # samples beyond the end of a curve
 ZOOMS_PLOT = range(3, 12)  # zooms 0-2 have too few cells in the tropics
-TITLE = (f"Tropics ({LAT_MAX}°S–{LAT_MAX}°N), {len(TIMES)} snapshots "
-         f"{TIMES[0]:%Y-%m-%d} – {TIMES[-1]:%Y-%m-%d}")
-
-
-def pct(q):
-    return f"{100 * q:.6g} %"
+TITLE = (f"Tropics ({LAT_MAX}°S–{LAT_MAX}°N), {len(TIMES_ALL)} 6-hourly snapshots "
+         f"{TIMES_ALL[0]:%Y-%m-%d} – {TIMES_ALL[-1]:%Y-%m-%d}, ~{N_BINS} bins, one centred on 0; "
+         f"curves end where < {N_TAIL} samples lie beyond")
 
 
 def finish(fig, axes, y_min, ylabel="fraction of samples per bin"):
@@ -100,66 +125,46 @@ def finish(fig, axes, y_min, ylabel="fraction of samples per bin"):
         ax.set_ylabel(ylabel)
 
 
-def plot_per_zoom(q_lo, q_hi, fname):
-    """One panel per zoom, all runs available at that zoom. Bins per zoom from
-    the smallest q_lo to the largest q_hi quantile of the runs at that zoom."""
-    fig, axes = plt.subplots(3, 3, figsize=(12, 9), sharey=True, layout="constrained")
+def draw_zoom(ax, z, runs=None):
+    """Curves of ``runs`` (default: all available) at zoom ``z`` into ``ax``, with
+    bins over their widest tail limits. Returns the smallest plotted value."""
+    cz = hist.counts.sel(zoom=z).dropna("simulation", how="all")  # runs at this zoom
+    if runs is not None:
+        cz = cz.sel(simulation=runs)
+    edges = tail_edges(cz.values, N_TAIL, N_BINS)
     y_min = np.inf
-    for ax, z in zip(axes.flat, ZOOMS_PLOT):
-        cz = hist.counts.sel(zoom=z).dropna("simulation", how="all")  # runs at this zoom
-        edges = plot_edges(cz.values, q_lo, q_hi, N_BINS)
-        for name, c in zip(cz.simulation.values, cz.values):
-            x, frac = binned(c, edges)
-            y_min = min(y_min, np.nanmin(frac))
-            ax.plot(x, frac, color=COLORS[name], lw=1.5, label=SIMS[name]["label"])
-        ax.set(title=zoom_label(z), xlim=(edges[0], edges[-1]))
+    for name, c in zip(cz.simulation.values, cz.values):
+        x, frac = binned_cut(c, edges, N_TAIL)
+        y_min = min(y_min, np.nanmin(frac))
+        ax.plot(x, frac, color=COLORS[name], lw=1.5, label=SIMS[name]["label"])
+    ax.set(title=zoom_label(z), xlim=(edges[0], edges[-1]))
+    return y_min
+
+
+def plot_per_zoom(fname):
+    """One panel per zoom, all runs available at that zoom."""
+    fig, axes = plt.subplots(3, 3, figsize=(12, 9), sharey=True, layout="constrained")
+    y_min = min(draw_zoom(ax, z) for ax, z in zip(axes.flat, ZOOMS_PLOT))
     finish(fig, axes, y_min)
     handles, labels = axes.flat[0].get_legend_handles_labels()  # zoom 3 has all runs
     fig.legend(handles, labels, loc="outside lower center", ncols=len(SIMS), frameon=False)
-    fig.suptitle(f"{TITLE}, {N_BINS} bins covering the {pct(q_lo)} – {pct(q_hi)} quantiles")
+    fig.suptitle(TITLE)
     savefig(fig, fname)
 
 
-def plot_per_run(q_lo, q_hi, fname):
-    """One panel per run, one line per zoom (3 .. the run's highest zoom). The
-    same bins and x-axis in all panels: from the smallest q_lo to the largest
-    q_hi quantile of the runs at their highest zoom."""
-    c_max = [hist.counts.sel(simulation=name, zoom=SIMS[name]["zoom"]).values
-             for name in SIMS]
-    edges = plot_edges(c_max, q_lo, q_hi, N_BINS)
-    fig, axes = plt.subplots(2, 3, figsize=(12, 7), sharex=True, sharey=True,
-                             layout="constrained")
-    y_min = np.inf
-    for ax, name in zip(axes.flat, SIMS):
-        zmax = SIMS[name]["zoom"]
-        for z in ZOOMS_PLOT:
-            if z > zmax:
-                break
-            x, frac = binned(hist.counts.sel(simulation=name, zoom=z).values, edges)
-            y_min = min(y_min, np.nanmin(frac))
-            ax.plot(x, frac, color=ZOOM_COLORS[z], lw=1.5, label=zoom_label(z))
-        ax.set_title(f"{SIMS[name]['label']} (up to zoom {zmax})")
-    axes.flat[0].set_xlim(edges[0], edges[-1])
-    # legend in the free sixth panel; the first run (ICON) has all zooms
-    handles, labels = axes.flat[0].get_legend_handles_labels()
-    axes.flat[-1].axis("off")
-    finish(fig, axes, y_min)
-    axes.flat[-1].legend(handles, labels, loc="center", frameon=False)
-    # the panel above the legend is the last one in its column: label its x-axis
-    axes[0, -1].tick_params(labelbottom=True)
-    axes[0, -1].set_xlabel(f"w at {P_W} hPa (m s$^{{-1}}$)")
-    fig.suptitle(f"{TITLE}, {N_BINS} bins covering the {pct(q_lo)} – {pct(q_hi)} "
-                 "quantiles of the highest zooms")
+def plot_one_zoom(z, runs, fname):
+    """One zoom, only ``runs``."""
+    fig, ax = plt.subplots(figsize=(6, 4.5), layout="constrained")
+    finish(fig, np.array([[ax]]), draw_zoom(ax, z, runs))
+    ax.legend(frameon=False)
+    fig.suptitle(TITLE.replace("snapshots ", "snapshots\n", 1).replace("; ", ";\n"), fontsize=9)
     savefig(fig, fname)
 
 
-# %% PDF: one panel per zoom, nearly the full distribution (0.001 - 99.999 %)
-plot_per_zoom(1e-5, 1 - 1e-5, "w500_pdf_tropics_zooms_q0.001.png")
+# %% PDF: one panel per zoom
+plot_per_zoom(f"w{P_W}_pdf_tropics_zooms.png")
 
-# %% PDF: one panel per zoom, core of the distribution (1 - 99 %)
-plot_per_zoom(0.01, 0.99, "w500_pdf_tropics_zooms_q1.png")
-
-# %% PDF: one panel per run, one line per zoom (0.001 - 99.999 % of the highest zoom)
-plot_per_run(1e-5, 1 - 1e-5, "w500_pdf_tropics_runs_q0.001.png")
+# %% PDF: zoom 3, main runs only (ICON = hsc0021, IFS uncoupled, NICAM)
+plot_one_zoom(3, ["hsc0021", "ifs_tco3999_rcbmf", "nicam_gl11"], f"w{P_W}_pdf_tropics_zoom3_main.png")
 
 # %%

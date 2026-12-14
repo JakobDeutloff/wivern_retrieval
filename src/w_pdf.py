@@ -14,16 +14,21 @@ W_EDGES = np.concatenate([-_pos[::-1], _pos])
 N_FINE = W_EDGES.size - 1
 
 
-def zoom_counts(fields, masks, n_zooms):
+def zoom_counts(fields, masks, n_zooms, weights=None):
     """Counts (zoom, bin) of the finite values of ``fields[z][masks[z]]``.
 
     ``fields``: {zoom: field}, e.g. from ``coarsen_all``; zooms that are not
-    in ``fields`` are NaN.
+    in ``fields`` are NaN, zooms >= n_zooms are skipped. ``weights``: {zoom:
+    field} of weights per cell (e.g. a DCS cover fraction) instead of 1.
     """
     counts = np.full((n_zooms, N_FINE), np.nan)
     for z, x in fields.items():
+        if z >= n_zooms:
+            continue
         x = x[masks[z]]
-        counts[z] = np.histogram(np.clip(x[np.isfinite(x)], -W_MAX, W_MAX), W_EDGES)[0]
+        ok = np.isfinite(x)
+        wt = None if weights is None else weights[z][masks[z]][ok]
+        counts[z] = np.histogram(np.clip(x[ok], -W_MAX, W_MAX), W_EDGES, weights=wt)[0]
     return counts
 
 
@@ -35,6 +40,11 @@ def cdf_at_edges(c):
 def quantile(c, q):
     """Quantile q of w from stored counts."""
     return np.interp(q, cdf_at_edges(c), W_EDGES)
+
+
+def binned_counts(c, edges):
+    """Counts per bin of ``edges`` (uniform within each stored bin)."""
+    return np.diff(np.interp(edges, W_EDGES, np.concatenate([[0], np.cumsum(c)])))
 
 
 def binned(c, edges):
@@ -50,3 +60,29 @@ def plot_edges(counts, q_lo, q_hi, n_bins):
     lo = min(quantile(c, q_lo) for c in counts)
     hi = max(quantile(c, q_hi) for c in counts)
     return np.linspace(lo, hi, n_bins + 1)
+
+
+def tail_limits(c, n_tail):
+    """w beyond which ``n_tail`` samples lie on each side (lower, upper)."""
+    q = n_tail / c.sum()
+    return quantile(c, q), quantile(c, 1 - q)
+
+
+def binned_cut(c, edges, n_tail):
+    """``binned``, NaN in the bins whose centre lies beyond ``tail_limits``."""
+    x, frac = binned(c, edges)
+    lo, hi = tail_limits(c, n_tail)
+    frac[(x < lo) | (x > hi)] = np.nan
+    return x, frac
+
+
+def tail_edges(counts, n_tail, n_bins):
+    """Linear edges spanning the ``tail_limits`` of several count arrays, with
+    one bin centred on w = 0 (edges at +-dw/2, +-3dw/2, ...). The width is that
+    of ``n_bins`` bins over the span; the half bins at the ends are rounded
+    outwards, so there are n_bins or n_bins + 1 bins."""
+    lims = np.array([tail_limits(c, n_tail) for c in counts])
+    lo, hi = lims[:, 0].min(), lims[:, 1].max()
+    dw = (hi - lo) / n_bins
+    k = np.arange(np.floor(lo / dw - 0.5), np.ceil(hi / dw - 0.5) + 1)
+    return (k + 0.5) * dw

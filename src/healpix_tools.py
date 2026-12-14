@@ -104,3 +104,43 @@ def per_object(labels, n, weights=None):
     """Sum of ``weights`` (or the number of cells) per object 0 .. n-1."""
     sel = labels >= 0
     return np.bincount(labels[sel], None if weights is None else weights[sel], minlength=n)
+
+
+def divergence(u, v, cells, zoom, at):
+    """Horizontal divergence (s-1) of a wind field at the cells ``at``.
+
+    Per cell, the gradients of u and v come from a least-squares fit of the
+    differences to its (7 or) 8 neighbours in a local east/north plane
+    (dx = a cos(lat) dlon, dy = a dlat); then
+
+        div = du/dx + dv/dy - v tan(lat) / a,
+
+    the last term being the convergence of the meridians (spherical divergence).
+
+    u, v: winds (m s-1) at ``cells`` (sorted HEALPix indices, nested), shape
+    (cell, ...). ``cells`` must contain ``at`` and all their neighbours.
+    Returns shape (len(at), ...).
+    """
+    nside = hp.order2nside(zoom)
+    nb = hp.get_all_neighbours(nside, at, nest=True)  # (8, n)
+    ok = nb >= 0
+    nb = np.where(ok, nb, at)  # missing neighbour: itself, weight 0 below
+    lon0, lat0 = hp.pix2ang(nside, at, nest=True, lonlat=True)
+    lon, lat = hp.pix2ang(nside, nb, nest=True, lonlat=True)
+    a = EARTH_RADIUS
+    dx = a * np.cos(np.deg2rad(lat0)) * np.deg2rad((lon - lon0 + 180) % 360 - 180)
+    dy = a * np.deg2rad(lat - lat0)
+    # weighted least squares without intercept: g = (A^T A)^-1 A^T d, A = [dx dy]
+    A = np.stack([dx, dy], -1).transpose(1, 0, 2) * ok.T[..., None]  # (n, 8, 2)
+    G = np.linalg.solve(A.transpose(0, 2, 1) @ A, A.transpose(0, 2, 1))  # (n, 2, 8)
+
+    i0, inb = np.searchsorted(cells, at), np.searchsorted(cells, nb.T)  # (n,), (n, 8)
+    if not (np.array_equal(cells[i0], at) and np.array_equal(cells[inb], nb.T)):
+        raise ValueError("cells must contain `at` and all their neighbours")
+    shp = u.shape[1:]
+    du = (u[inb] - u[i0][:, None]).reshape(*inb.shape, -1)  # (n, 8, k)
+    dv = (v[inb] - v[i0][:, None]).reshape(*inb.shape, -1)
+    dudx = np.einsum("nj,njk->nk", G[:, 0], du)
+    dvdy = np.einsum("nj,njk->nk", G[:, 1], dv)
+    metric = v[i0].reshape(len(at), -1) * np.tan(np.deg2rad(lat0))[:, None] / a
+    return (dudx + dvdy - metric).reshape(len(at), *shp)

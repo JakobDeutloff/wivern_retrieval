@@ -48,3 +48,50 @@ def plot_size_contribution(contrib, labels, colors, ylabel, title, fname):
     ax_a.set_xlim(0, 101.5)  # room for the line ends at 100 %
     ax.set_title(title, fontsize=9)
     savefig(fig, fname)
+
+
+# DCS overlay on maps: green stands out against red/blue/white (RdBu) fields
+DCS_FILL, DCS_EDGE = "#00e676", "#004d1a"
+
+
+def global_axes(fig, *args, central_longitude=180):
+    """Global Robinson GeoAxes with thin coastlines (``args`` as fig.add_subplot)."""
+    import cartopy.crs as ccrs
+
+    ax = fig.add_subplot(*args, projection=ccrs.Robinson(central_longitude=central_longitude))
+    ax.set_global()
+    ax.coastlines(lw=0.4, color="0.3")
+    return ax
+
+
+def draw_objects(ax, labels, fill=DCS_FILL, edge=DCS_EDGE, alpha=0.85, width=1):
+    """Overlay objects of a nested HEALPix label field (-1: none) on a GeoAxes:
+    filled in one colour (``fill=None``: outlines only), each object outlined
+    (``width`` image pixels, inside the objects).
+
+    The outlines are found in image space (pixels whose object differs from a
+    neighbour pixel), so they stay thin at any map scale. Create the figure
+    with the final dpi: healpix_show samples at the figure dpi.
+    """
+    import easygems.healpix as egh
+    from matplotlib.colors import ListedColormap
+    from scipy.ndimage import binary_dilation
+
+    im = egh.healpix_show(np.where(labels >= 0, labels, np.nan).astype("f8"), ax=ax,
+                          cmap=ListedColormap([fill or "none"]),
+                          alpha=0 if fill is None else alpha, interpolation="nearest")
+    img = np.ma.filled(im.get_array().astype("f8"), np.nan)
+    is_edge = np.zeros(img.shape, bool)
+    for d in (0, 1):
+        n = img.shape[d]
+        a, b = np.take(img, range(n - 1), d), np.take(img, range(1, n), d)
+        diff = (a != b) & (np.isfinite(a) | np.isfinite(b))  # NaN != NaN: exclude both-NaN
+        sl = [slice(None)] * 2
+        sl[d] = slice(1, None)
+        is_edge[tuple(sl)] |= diff & np.isfinite(b)
+        sl[d] = slice(None, -1)
+        is_edge[tuple(sl)] |= diff & np.isfinite(a)
+    if width > 1:
+        is_edge = binary_dilation(is_edge, iterations=width - 1) & np.isfinite(img)
+    ax.imshow(np.where(is_edge, 1.0, np.nan), extent=im.get_extent(), origin="lower",
+              cmap=ListedColormap([edge]), interpolation="none")

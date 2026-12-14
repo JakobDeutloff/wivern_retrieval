@@ -31,11 +31,11 @@ import numpy as np
 import xarray as xr
 
 sys.path.insert(0, "/home/m/m301049/wivern_retrieval")
-from src.dcs import CELL_AREA, MIN_AREA, TB_MAX, Z_MASK, dcs_objects, iso_flux, size_bins
-from src.hackathon import COLORS, DCS_RUNS, LAT_MAX, SIMS, TIMES, level_snapshot, w_snapshot
-from src.healpix_tools import coarsen, lat_band, per_object
+from src.dcs import (MIN_AREA, TB_MAX, Z_MASK, dcs_objects, iso_flux, size_bins,
+                     theta_e_tropics, tropical_fields)
+from src.hackathon import COLORS, DCS_RUNS, LAT_MAX, SIMS, TIMES
+from src.healpix_tools import per_object
 from src.plotting import despine, plot_size_contribution, savefig
-from src.thermo import theta_e
 
 P_MF = 300  # hPa
 D_THETA = 1.0  # K, theta_e bin width
@@ -44,33 +44,15 @@ OBJ_FILE = f"/work/mh0731/m301049/hackathon/dcs{TB_MAX:.0f}K_isoflux{P_MF}_objec
 RECOMPUTE = False
 N_WORKERS = 24  # snapshots in parallel; ~3 GB each at zoom 11
 N_SIZE_BINS = 100  # 1 % wide percentile bins
-TROPICS = lat_band(Z_MASK, LAT_MAX)
 
 
 # %% objects and isentropic mass fluxes per snapshot (cached in OBJ_FILE)
-def theta_e_tropics(name, t):
-    """theta_e (K) at P_MF of the tropical zoom-9 cells, from block means of T and q."""
-    zmax = SIMS[name]["zoom"]
-    tq = [coarsen(x, zmax, Z_MASK)[TROPICS] for x in level_snapshot(name, t, P_MF)]
-    return theta_e(*tq, P_MF)
-
-
-def tropical_fields(name, t):
-    """Signed mass flux f (kg s-1), theta_e (K) and DCS object label (-1 outside
-    DCS) of the tropical zoom-9 cells, and the area (km2) of all objects."""
-    labels, area = dcs_objects(name, t)
-    w, rho = w_snapshot(name, t, P_MF, with_rho=True)
-    f = coarsen(rho * w, SIMS[name]["zoom"], Z_MASK)[TROPICS] * CELL_AREA * 1e6
-    th = theta_e_tropics(name, t)
-    ok = np.isfinite(f) & np.isfinite(th)
-    return np.where(ok, f, 0), np.where(ok, th, np.nanmedian(th)), labels[TROPICS], area
-
-
 def snapshot(name, t):
     """Per-object area (km2) and isentropic upward mass flux (kg s-1) in the
     tropics; tropical totals of the Eulerian upward and the isentropic flux,
     and the isentropic total and its DCS part for each D_THETA_TEST."""
-    f, th, lab, area = tropical_fields(name, t)
+    labels, area = dcs_objects(name, t)
+    f, th, lab = tropical_fields(name, t, labels, P_MF)
     in_dcs = lab >= 0
     iso = iso_flux(f, th, D_THETA)
     keep = per_object(lab, area.size) > 0
@@ -178,7 +160,8 @@ savefig(fig, f"massflux{P_MF}_total_iso_dcs.png")
 T_EXAMPLE = TIMES[3]
 
 with ThreadPoolExecutor(len(DCS_RUNS)) as pool:
-    th_ex = dict(zip(DCS_RUNS, pool.map(lambda n: theta_e_tropics(n, T_EXAMPLE), DCS_RUNS)))
+    th_ex = dict(zip(DCS_RUNS, pool.map(lambda n: theta_e_tropics(n, T_EXAMPLE, P_MF),
+                                        DCS_RUNS)))
 th_ex = {name: th[np.isfinite(th)] for name, th in th_ex.items()}
 th_all = np.concatenate(list(th_ex.values()))
 th_edges = np.arange(np.floor(np.percentile(th_all, 0.01)),

@@ -1,18 +1,21 @@
 """Access to the global hackathon (DYAMOND3, 2020) runs through the intake catalog.
 
-Needs the "hackathon" env (intake 0.7, intake-xarray 0.7, zarr<3); the "main"
-env has intake 2.x, which cannot read this catalog:
-  /home/m/m301049/.conda/envs/hackathon/bin/python
+Needs intake 0.7 (the "main" env has intake 2.x, which cannot read this
+catalog): the "hackathon" env (zarr 2) or "hackathon3" (zarr 3, also reads the
+Zarr v3 stores of hsc0021 and of the TOOCAN labels):
+  /home/m/m301049/.conda/envs/hackathon3/bin/python
 
 All runs used here have 3D fields on pressure levels on a nested HEALPix grid.
 ``open_3d`` renames the dims to (time, pressure [hPa], cell).
 """
+import multiprocessing as mp
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from functools import cache
 
 import healpy as hp
-import intake
 import numpy as np
 import pandas as pd
+import xarray as xr
 
 from src.constants import G
 from src.healpix_tools import block_mean
@@ -25,6 +28,9 @@ CAT_URL = "https://digital-earths-global-hackathon.github.io/catalog/catalog.yam
 # Runs with instantaneous 3D vertical velocity. Source of the "instantaneous"
 # label: the metadata noted in "inst", checked 2026-12-04.
 #   kwargs: catalog parameters of the 3D fields
+#   path, group: instead of kwargs, a local Zarr store (group per zoom)
+#   flip_levels: the pressure coordinate is stored in the reverse order of the
+#               data (hsc0021: first level labelled 1000 hPa has zg ~ 47 km)
 #   var:    vertical velocity (IFS: omega in Pa s-1)
 #   t, q:   temperature and specific humidity (None: not looked up)
 #   level:  name of the vertical dim
@@ -38,7 +44,7 @@ SIMS = {
         kwargs=dict(time="PT6H", time_method="inst"), var="wa", t="ta", q="hus",
         level="pressure", zoom=11, inst="attr hiopy::time_method = point",
         olr=dict(kwargs=dict(time="PT1H", time_method="inst", zoom=11), var="rlut", factor=1.0),
-        label="ICON",
+        label="ICON gh",
     ),
     # ARP-GEM 2.6 km, hydrostatic, deep convection scheme on, 19 levels, every 6 h
     "arp-gem-2p6km": dict(
@@ -69,6 +75,14 @@ SIMS = {
         inst="GRIB stepType = instant", olr=None,
         label="IFS-FESOM",
     ),
+    # ICON hsc0021 2.5 km, the main ICON run ("ICON"; not in the catalog), 25 levels, every 6 h, instantaneous.
+    # Local Zarr v3 store: needs zarr >= 3 ("hackathon3" env).
+    "hsc0021": dict(
+        path="/work/mh1498/m300876/icon_ver13052026/icon-mpim/experiments/hsc0021/outdata/"
+             "hsc0021.zarr", group="PT6H_point_z{zoom}",
+        var="wa_phy", t="ta", q="hus", level="pressure", zoom=11, flip_levels=True,
+        inst="Zarr group PT6H_point", olr=None, label="ICON",
+    ),
 }
 # Also have 3D w, but time sampling NOT confirmed (no cell_methods / time_method
 # in the metadata). Check before use:
@@ -79,18 +93,29 @@ SIMS = {
 # Runs with OLR, used for the DCS analyses (in this order: index in the files)
 DCS_RUNS = ["icon_d3hp003", "ifs_tco3999_rcbmf", "nicam_gl11"]
 
-# Fixed per run: first five slots of the default categorical palette
-COLORS = {"icon_d3hp003": "#257de0", "arp-gem-2p6km": "#f47230", "nicam_gl11": "#00b894",
-          "ifs_tco3999_rcbmf": "#f2a600", "ifs_tco3999-ng5_rcbmf": "#ee7fac"}
+# Fixed per run: default categorical palette. "ICON" (blue) is hsc0021, the main
+# ICON run; the hackathon ICON run (icon_d3hp003) is "ICON gh" (purple).
+COLORS = {"icon_d3hp003": "#7b5cd6", "arp-gem-2p6km": "#f47230", "nicam_gl11": "#00b894",
+          "ifs_tco3999_rcbmf": "#f2a600", "ifs_tco3999-ng5_rcbmf": "#ee7fac",
+          "hsc0021": "#257de0"}
+
+# Runs with TOOCAN DCS tracking (scripts/toocan), output in TOOCAN_DIR/<run>/
+TOOCAN_RUNS = ["hsc0021", "ifs_tco3999_rcbmf", "nicam_gl11"]
+TOOCAN_DIR = "/work/mh0731/m301049/hackathon/toocan"
 
 # 6-hourly times present in all runs (NICAM starts 2020-03-01T06). A step of
 # 5 days 6 h cycles through 00/06/12/18 UTC, sampling the diurnal cycle evenly.
 TIMES = pd.date_range("2020-03-01T06", "2021-03-01T00", freq="126h")
+# All 6-hourly times present in all runs (1460), for statistics that need many
+# samples (w PDFs at coarse zooms).
+TIMES_ALL = pd.date_range("2020-03-01T06", "2021-03-01T00", freq="6h")
 LAT_MAX = 30  # deg, tropics
 
 
 @cache
 def catalog():
+    import intake  # only the catalog runs need intake 0.7
+
     return intake.open_catalog(CAT_URL)["EU"]
 
 
@@ -99,14 +124,19 @@ def open_sim(name, zoom=None, **kwargs):
 
     The vertical coordinate is renamed to ``pressure`` in hPa and the horizontal
     dim to ``cell`` (nested HEALPix index), whatever the model used. Extra
-    kwargs override the catalog parameters in SIMS.
+    kwargs override the catalog parameters in SIMS (catalog runs only).
     """
     sim = SIMS[name]
     zoom = sim["zoom"] if zoom is None else zoom
-    ds = catalog()[name](**{**sim["kwargs"], **kwargs}, zoom=zoom).to_dask()
+    if "path" in sim:
+        ds = xr.open_zarr(f"{sim['path']}/{sim['group'].format(zoom=zoom)}", consolidated=False)
+    else:
+        ds = catalog()[name](**{**sim["kwargs"], **kwargs}, zoom=zoom).to_dask()
     # horizontal dim: "cell" (most), "value" (IFS), "healpix_index" (UM hk26)
     hdim = next(d for d in ds[sim["var"]].dims if d in ("cell", "value", "healpix_index"))
     ds = ds.rename({hdim: "cell", sim["level"]: "pressure"})
+    if sim.get("flip_levels"):
+        ds = ds.assign_coords(pressure=ds["pressure"].values[::-1])
     if hdim != "cell" or "cell" not in ds.coords:
         ds = ds.assign_coords(cell=np.arange(ds.sizes["cell"]))
     # pressure in hPa (ICON: Pa, mislabelled as generalized_height)
@@ -122,6 +152,22 @@ def open_sim(name, zoom=None, **kwargs):
 def open_3d(name):
     """``open_sim`` at the highest zoom, opened once (lazy)."""
     return open_sim(name)
+
+
+@cache
+def open_zoom(name, zoom):
+    """``open_sim`` at ``zoom``, opened once (lazy)."""
+    return open_sim(name, zoom)
+
+
+def reset_after_fork():
+    """Drop the stores opened before a fork (initializer of forked worker processes).
+
+    Their HTTP sessions and zarr event loops belong to the parent and fail in a
+    child; each worker reopens what it needs.
+    """
+    for f in (catalog, open_3d, open_zoom, open_olr):
+        f.cache_clear()
 
 
 @cache
@@ -167,3 +213,65 @@ def olr_snapshot(name, time, zoom):
     olr = SIMS[name]["olr"]
     x = open_olr(name).sel(time=time).values.astype("f8") * olr["factor"]
     return block_mean(x, olr["kwargs"]["zoom"], zoom)
+
+
+def time_blocks(name, times):
+    """Split ``times`` into groups that lie in the same time chunk of the run's w.
+
+    Reading one time reads its whole chunk (ICON 4, NICAM 4, ARP-GEM 28 time
+    steps), so a group costs about as much as one of its times.
+    """
+    da = open_3d(name)[SIMS[name]["var"]]
+    n = da.encoding.get("chunks", (1,))[0]
+    chunk = da.get_index("time").get_indexer(times) // n
+    _, start = np.unique(chunk, return_index=True)
+    return np.split(np.asarray(times), np.sort(start)[1:])
+
+
+def w_block(name, times, p, rho_zoom=None):
+    """Global w (m s-1), shape (time, cell), at pressure ``p`` (hPa) and the
+    highest zoom, for several times read at once (see ``time_blocks``).
+
+    IFS omega is converted as in ``w_snapshot``. With ``rho_zoom``, the density
+    comes from T and q of the catalog at that (coarser) zoom, each cell taking
+    its parent's value: ~2x faster for IFS (zoom-11 omega dominates),
+    rms error 0.5 % (max 3 %) at 300 hPa.
+    """
+    sim = SIMS[name]
+    w = open_3d(name)[sim["var"]].sel(time=list(times), pressure=p).values.astype("f8")
+    if sim["var"] != "w":
+        return w
+    if rho_zoom is None:
+        t, q = (open_3d(name)[sim[v]].sel(time=list(times), pressure=p).values for v in "tq")
+        rho = air_density(p, t.astype("f8"), q.astype("f8"))
+    else:
+        ds = open_zoom(name, rho_zoom)
+        t, q = (ds[sim[v]].sel(time=list(times), pressure=p).values.astype("f8") for v in "tq")
+        rho = np.repeat(air_density(p, t, q), 4 ** (sim["zoom"] - rho_zoom), axis=1)
+    return -w / (rho * G)
+
+
+def sum_over_blocks(name, times, fn, n_workers, initializer=None):
+    """Sum of ``fn((name, block))`` over the time blocks of ``times`` (see
+    ``time_blocks``), computed in a fresh pool of forked processes.
+
+    One pool per run: opening a run costs up to ~5 GB per process (IFS GRIB
+    index incl. zoom 7), so a worker must not hold several runs. The caller
+    must not have opened any store (run as a fresh script): the blocks come
+    from a throwaway process, so the workers inherit nothing. Threads barely
+    speed up the reads (decompression and HTTP are serialised in a process).
+    ProcessPoolExecutor fails when a worker dies (multiprocessing.Pool hangs).
+    ``initializer`` defaults to ``reset_after_fork``.
+    """
+    fork = mp.get_context("fork")
+    with ProcessPoolExecutor(1, mp_context=fork) as ex:
+        blocks = ex.submit(time_blocks, name, times).result()
+    total = 0
+    with ProcessPoolExecutor(min(n_workers, len(blocks)), mp_context=fork,
+                             initializer=initializer or reset_after_fork) as ex:
+        futures = {ex.submit(fn, (name, b)): b for b in blocks}
+        for i, f in enumerate(as_completed(futures)):
+            total = total + f.result()
+            print(f"{SIMS[name]['label']}: {i + 1}/{len(blocks)} {str(futures[f][0])[:16]} "
+                  f"({len(futures[f])})", flush=True)
+    return total
