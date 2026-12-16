@@ -29,7 +29,7 @@ sys.path.insert(0, "/home/m/m301049/wivern_retrieval")
 from src.dcs import Z_MASK, iso_flux, size_bins, toocan_objects, tropical_fields
 from src.hackathon import COLORS, LAT_MAX, SIMS, TIMES, TOOCAN_RUNS
 from src.healpix_tools import per_object
-from src.plotting import despine, plot_size_contribution, savefig
+from src.plotting import PLOT_DIR, despine, plot_size_contribution, savefig
 
 P_MF = 300  # hPa
 D_THETA = 1.0  # K, theta_e bin width
@@ -130,7 +130,7 @@ for i, name in enumerate(TOOCAN_RUNS):
     ax.text(i, dcs / 1e9, f"{100 * dcs / total:.0f} %", ha="center", va="bottom", fontsize=9)
 ax.bar(0, 0, color="none", edgecolor="0.3", hatch="///", label="inside TOOCAN DCS")
 ax.set(xticks=range(len(TOOCAN_RUNS)), xticklabels=[SIMS[n]["label"] for n in TOOCAN_RUNS],
-       ylabel=f"isentropic upward mass flux\nat {P_MF} hPa (10$^9$ kg s$^{{-1}}$)")
+       ylabel=f"isentropic upward mass flux\nat {P_MF} hPa / 10$^9$ kg s$^{{-1}}$")
 ax.legend(frameon=False, loc="upper left")
 despine(ax)
 ax.set_title(f"Tropics ({LAT_MAX}°S–{LAT_MAX}°N), zoom {Z_MASK}, mean of {len(TIMES)} "
@@ -155,11 +155,16 @@ for i, name in enumerate(TOOCAN_RUNS):
     ok = n >= N_MIN_BIN
     kw = dict(color=COLORS[name], lw=1.5, marker="o", ms=3, label=SIMS[name]["label"])
     ax_f.plot(size_mid[ok], f_sum[ok] / n[ok], **kw)
-    ax_d.plot(size_mid[ok], f_sum[ok] / (a_sum[ok] * 1e6), **kw)  # km2 -> m2
-ax_f.set(xscale="log", yscale="log", xlabel="DCS area at the snapshot hour (km²)",
-         ylabel="mean isentropic upward mass flux\nper DCS (kg s$^{-1}$)", title="Per DCS")
-ax_d.set(xscale="log", ylim=(0, None), xlabel="DCS area at the snapshot hour (km²)",
-         ylabel="isentropic upward mass flux\nper DCS area (kg m$^{-2}$ s$^{-1}$)",
+    mean = f_sum.sum() / (a_sum.sum() * 1e6)  # area-weighted mean over all bins
+    # km2 -> m2; the legend of this panel lists the means only
+    ax_d.plot(size_mid[ok], f_sum[ok] / (a_sum[ok] * 1e6), **{**kw, "label": None})
+    ax_d.axhline(mean, color=COLORS[name], lw=1, ls="--",
+                 label=f"{SIMS[name]['label']} mean: {mean:.3f} kg m$^{{-2}}$ s$^{{-1}}$")
+    print(f"{SIMS[name]['label']}: area-weighted mean per DCS area {mean:.4g}")
+ax_f.set(xscale="log", yscale="log", xlabel="DCS area at the snapshot hour / km²",
+         ylabel="mean isentropic upward mass flux\nper DCS / kg s$^{-1}$", title="Per DCS")
+ax_d.set(xscale="log", ylim=(0, None), xlabel="DCS area at the snapshot hour / km²",
+         ylabel="isentropic upward mass flux\nper DCS area / kg m$^{-2}$ s$^{-1}$",
          title="Per unit DCS area")
 for ax in (ax_f, ax_d):
     ax.legend(frameon=False)
@@ -169,5 +174,34 @@ fig.suptitle(f"Isentropic (θ$_e$ bins of {D_THETA:g} K) upward mass flux at {P_
              f"{len(TIMES)} snapshots;\n5 log bins per decade, bins with ≥ {N_MIN_BIN} DCS",
              fontsize=9)
 savefig(fig, f"isomassflux{P_MF}_toocan_vs_size.png")
+
+# %% plot: what sets the DCS isentropic mass flux: total DCS area, number, f
+# Per run, means per snapshot: total DCS area, number of DCS, and the isentropic
+# flux per unit DCS area f (area-weighted: sum of flux / sum of area). The DCS
+# flux (hatched bars above) is total DCS area x f. Presentation version without
+# a title in plots/presentation_wivern_1/, titled version in plots/.
+fig, axes = plt.subplots(1, 3, figsize=(9, 3.4), layout="constrained")
+panels = [("total DCS area / 10$^6$ km²", "{:.1f}"), ("number of DCS", "{:.0f}"),
+          ("flux per DCS area / kg m$^{-2}$ s$^{-1}$", "{:.3f}")]
+for i, name in enumerate(TOOCAN_RUNS):
+    sel = (objs.simulation_index.values == i) & (objs.area.values >= MIN_AREA_TOOCAN)
+    n_t = objs.sizes["time"]
+    area_tot = objs.area.values[sel].sum() / n_t  # km2 per snapshot
+    values = [area_tot / 1e6, sel.sum() / n_t,
+              objs.flux_iso.values[sel].sum() / n_t / (area_tot * 1e6)]
+    for ax, v, (_, fmt) in zip(axes, values, panels):
+        ax.bar(i, v, 0.6, color=COLORS[name])
+        ax.text(i, v, fmt.format(v), ha="center", va="bottom", fontsize=9)
+for ax, (ylabel, _) in zip(axes, panels):
+    ax.set(xticks=range(len(TOOCAN_RUNS)), xticklabels=[SIMS[n]["label"] for n in TOOCAN_RUNS],
+           ylabel=ylabel)
+    ax.margins(y=0.12)
+    despine(ax)
+fig.savefig(f"{PLOT_DIR}/presentation_wivern_1/isomassflux{P_MF}_toocan_area_number_f.png",
+            dpi=300)
+fig.suptitle(f"DCS tracked by TOOCAN, tropics ({LAT_MAX}°S–{LAT_MAX}°N), zoom {Z_MASK}, means "
+             f"of {len(TIMES)} snapshots; isentropic (θ$_e$ bins of {D_THETA:g} K) upward mass "
+             f"flux at {P_MF} hPa", fontsize=9)
+savefig(fig, f"isomassflux{P_MF}_toocan_area_number_f.png")
 
 # %%

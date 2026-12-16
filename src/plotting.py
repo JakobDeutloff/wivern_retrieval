@@ -42,7 +42,7 @@ def plot_size_contribution(contrib, labels, colors, ylabel, title, fname):
         ax_a.plot(pct_fine, np.percentile(c["area"], pct_fine), color=colors[name], lw=1.5)
     ax.set(ylim=(0, 1), ylabel=ylabel)
     ax.legend(frameon=False, fontsize=9, loc="upper left")
-    ax_a.set(yscale="log", ylabel="DCS area (km²)", xlabel="DCS size percentile (%)")
+    ax_a.set(yscale="log", ylabel="DCS area / km²", xlabel="DCS size percentile / %")
     despine(ax, ax_a)
     ax_a.set_xticks(np.arange(0, 101, 20))
     ax_a.set_xlim(0, 101.5)  # room for the line ends at 100 %

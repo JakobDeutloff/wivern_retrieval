@@ -166,7 +166,7 @@ def reset_after_fork():
     Their HTTP sessions and zarr event loops belong to the parent and fail in a
     child; each worker reopens what it needs.
     """
-    for f in (catalog, open_3d, open_zoom, open_olr):
+    for f in (catalog, open_3d, open_zoom, open_olr, open_precip, open_water_path):
         f.cache_clear()
 
 
@@ -213,6 +213,80 @@ def olr_snapshot(name, time, zoom):
     olr = SIMS[name]["olr"]
     x = open_olr(name).sel(time=time).values.astype("f8") * olr["factor"]
     return block_mean(x, olr["kwargs"]["zoom"], zoom)
+
+
+# Precipitation, as the mean rate over the hour ending at the time step:
+#   hsc0021: pr, hourly mean (group PT1H_mean), labelled at the end of the hour
+#   IFS:     tp (m), accumulated over the hour ending at the time step (stepRange 0-1)
+#   NICAM:   pr, hourly means (sa_tppn) labelled at the middle of the hour (:30);
+#            the full hours in between are all NaN
+#   zoom: of the field read; factor: to kg m-2 s-1; offset: of the label from the hour's end
+PRECIP = {
+    "hsc0021": dict(group="PT1H_mean_z9", var="pr", zoom=9, factor=1.0, offset="0min"),
+    "ifs_tco3999_rcbmf": dict(kwargs=dict(time="PT1H", zoom=11), var="tp", zoom=11,
+                              factor=1000 / 3600, offset="0min"),
+    "nicam_gl11": dict(kwargs=dict(time="PT1H", zoom=9), var="pr", zoom=9, factor=1.0,
+                       offset="-30min"),
+}
+
+
+@cache
+def open_precip(name):
+    """Precipitation variable of one run (lazy; see ``precip_snapshot``)."""
+    pr = PRECIP[name]
+    if "group" in pr:
+        ds = xr.open_zarr(f"{SIMS[name]['path']}/{pr['group']}", consolidated=False)
+    else:
+        ds = catalog()[name](**pr["kwargs"]).to_dask()
+    return ds[pr["var"]]
+
+
+def precip_snapshot(name, time, zoom):
+    """Global precipitation (kg m-2 s-1), mean over the hour ending at ``time``,
+    block mean to ``zoom``."""
+    pr = PRECIP[name]
+    x = open_precip(name).sel(time=pd.Timestamp(time) + pd.Timedelta(pr["offset"]))
+    x = x.values.astype("f8")
+    return block_mean(x * pr["factor"], pr["zoom"], zoom)
+
+
+# Total hydrometeor water path (kg m-2) of the TOOCAN runs at the 6-hourly
+# snapshots: the sum of ``vars`` (``factor`` to kg m-2), averaged over the steps at
+# time + ``offsets``. hsc0021: hourly means over the hour ending at the label
+# (cloud liquid, ice, rain, snow, graupel). IFS: instantaneous (cloud liquid,
+# ice, rain, snow). NICAM: only cloud liquid and ice, 3-hourly at :30 (01:30,
+# 04:30, ...), so the two steps 1.5 h before and after are averaged.
+WATER_PATH = {
+    "hsc0021": dict(group="PT1H_mean_z9", vars=("clwvi", "clivi", "qrvi", "qsvi", "qgvi"),
+                    zoom=9, offsets=("0min",)),
+    "ifs_tco3999_rcbmf": dict(kwargs=dict(time="PT1H", zoom=11),
+                              vars=("tclw", "tciw", "tcrw", "tcsw"), zoom=11, offsets=("0min",)),
+    "nicam_gl11": dict(kwargs=dict(time="PT3H", zoom=9), vars=("clwvi", "clivi"), zoom=9,
+                       offsets=("-90min", "90min")),
+}
+
+
+@cache
+def open_water_path(name):
+    """Water-path variables of one run (lazy; see ``water_path_snapshot``)."""
+    wp = WATER_PATH[name]
+    if "group" in wp:
+        ds = xr.open_zarr(f"{SIMS[name]['path']}/{wp['group']}", consolidated=False)
+    else:
+        ds = catalog()[name](**wp["kwargs"]).to_dask()
+    return ds[list(wp["vars"])]
+
+
+def water_path_snapshot(name, time, zoom):
+    """Global total hydrometeor water path (kg m-2) at one 6-hourly time, block
+    mean to ``zoom`` (see WATER_PATH). Steps missing at the end of the run are
+    skipped."""
+    wp = WATER_PATH[name]
+    ds = open_water_path(name)
+    steps = [pd.Timestamp(time) + pd.Timedelta(o) for o in wp["offsets"]]
+    steps = [s for s in steps if s in ds.indexes["time"]]
+    x = sum(ds[v].sel(time=steps).values.astype("f8").mean(0) for v in wp["vars"])
+    return block_mean(x, wp["zoom"], zoom)
 
 
 def time_blocks(name, times):

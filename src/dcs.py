@@ -61,6 +61,18 @@ def toocan_tracks(name, variables=("INT_duration", "INT_surfmaxkm2_235K", "INT_l
     return xr.concat(parts, "DCS")
 
 
+@cache
+def toocan_olr(name):
+    """Hourly zoom-9 OLR (W m-2) that TOOCAN tracked (lazy, global, Zarr v3)."""
+    return xr.open_zarr(f"{TOOCAN_DIR}/olr/{name}_rlut_PT1H_z9.zarr").rlut
+
+
+def toocan_tb(name, time):
+    """Global zoom-9 brightness temperature (K) from the OLR TOOCAN tracked, so
+    that Tb < TB_MAX is consistent with the TOOCAN labels at the same hour."""
+    return olr_to_tb(toocan_olr(name).sel(time=time).values.astype("f8"))
+
+
 def toocan_mask(name, time):
     """Boolean mask of all DCS tracked by TOOCAN at one hour, at Z_MASK (global;
     False outside 40S-40N, where TOOCAN has no data)."""
