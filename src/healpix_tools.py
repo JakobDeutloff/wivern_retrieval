@@ -106,20 +106,13 @@ def per_object(labels, n, weights=None):
     return np.bincount(labels[sel], None if weights is None else weights[sel], minlength=n)
 
 
-def divergence(u, v, cells, zoom, at):
-    """Horizontal divergence (s-1) of a wind field at the cells ``at``.
+def _lsq_gradients(cells, zoom, at):
+    """Least-squares gradient operator at the cells ``at`` from their (7 or) 8 neighbours
+    in a local east/north plane (dx = a cos(lat) dlon, dy = a dlat).
 
-    Per cell, the gradients of u and v come from a least-squares fit of the
-    differences to its (7 or) 8 neighbours in a local east/north plane
-    (dx = a cos(lat) dlon, dy = a dlat); then
-
-        div = du/dx + dv/dy - v tan(lat) / a,
-
-    the last term being the convergence of the meridians (spherical divergence).
-
-    u, v: winds (m s-1) at ``cells`` (sorted HEALPix indices, nested), shape
-    (cell, ...). ``cells`` must contain ``at`` and all their neighbours.
-    Returns shape (len(at), ...).
+    Returns G (n, 2, 8): d/dx and d/dy of a field x are G[:, 0] and G[:, 1] applied to
+    the differences x[neighbour] - x[at]; the positions of ``at`` (n,) and of the
+    neighbours (n, 8) in ``cells``; and the latitudes of ``at`` (deg).
     """
     nside = hp.order2nside(zoom)
     nb = hp.get_all_neighbours(nside, at, nest=True)  # (8, n)
@@ -137,10 +130,79 @@ def divergence(u, v, cells, zoom, at):
     i0, inb = np.searchsorted(cells, at), np.searchsorted(cells, nb.T)  # (n,), (n, 8)
     if not (np.array_equal(cells[i0], at) and np.array_equal(cells[inb], nb.T)):
         raise ValueError("cells must contain `at` and all their neighbours")
-    shp = u.shape[1:]
-    du = (u[inb] - u[i0][:, None]).reshape(*inb.shape, -1)  # (n, 8, k)
-    dv = (v[inb] - v[i0][:, None]).reshape(*inb.shape, -1)
-    dudx = np.einsum("nj,njk->nk", G[:, 0], du)
-    dvdy = np.einsum("nj,njk->nk", G[:, 1], dv)
-    metric = v[i0].reshape(len(at), -1) * np.tan(np.deg2rad(lat0))[:, None] / a
-    return (dudx + dvdy - metric).reshape(len(at), *shp)
+    return G, i0, inb, lat0
+
+
+def _derivative(x, G, i0, inb, k):
+    """d/dx (k=0) or d/dy (k=1) of x (cell, ...) at the cells of ``_lsq_gradients``,
+    shape (n, prod of the other dims)."""
+    dx = (x[inb] - x[i0][:, None]).reshape(*inb.shape, -1)  # (n, 8, m)
+    return np.einsum("nj,njk->nk", G[:, k], dx)
+
+
+def divergence(u, v, cells, zoom, at):
+    """Horizontal divergence (s-1) of a wind field at the cells ``at``.
+
+    Per cell, the gradients of u and v come from a least-squares fit of the
+    differences to its (7 or) 8 neighbours in a local east/north plane
+    (dx = a cos(lat) dlon, dy = a dlat); then
+
+        div = du/dx + dv/dy - v tan(lat) / a,
+
+    the last term being the convergence of the meridians (spherical divergence).
+
+    u, v: winds (m s-1) at ``cells`` (sorted HEALPix indices, nested), shape
+    (cell, ...). ``cells`` must contain ``at`` and all their neighbours.
+    Returns shape (len(at), ...).
+    """
+    G, i0, inb, lat0 = _lsq_gradients(cells, zoom, at)
+    metric = v[i0].reshape(len(at), -1) * np.tan(np.deg2rad(lat0))[:, None] / EARTH_RADIUS
+    out = _derivative(u, G, i0, inb, 0) + _derivative(v, G, i0, inb, 1) - metric
+    return out.reshape(len(at), *u.shape[1:])
+
+
+def vorticity(u, v, cells, zoom, at):
+    """Relative vorticity (s-1) of a wind field at the cells ``at``, with the
+    gradients of ``divergence``:
+
+        zeta = dv/dx - du/dy + u tan(lat) / a.
+
+    Same arguments and shape as ``divergence``.
+    """
+    G, i0, inb, lat0 = _lsq_gradients(cells, zoom, at)
+    metric = u[i0].reshape(len(at), -1) * np.tan(np.deg2rad(lat0))[:, None] / EARTH_RADIUS
+    out = _derivative(v, G, i0, inb, 0) - _derivative(u, G, i0, inb, 1) + metric
+    return out.reshape(len(at), *u.shape[1:])
+
+
+def edge_neighbours(cells, zoom):
+    """Positions in ``cells`` (sorted nested indices) of the 4 neighbours of every
+    cell that share an edge with it, shape (4, n); -1 where the neighbour is not in
+    ``cells``. In HEALPix the edge neighbours are the diagonal ones of
+    hp.get_all_neighbours (SW, NW, NE, SE); W, N, E, S only share a corner."""
+    nb = hp.get_all_neighbours(hp.order2nside(zoom), cells, nest=True)[[0, 2, 4, 6]]
+    pos = np.clip(np.searchsorted(cells, nb), 0, cells.size - 1)
+    return np.where((nb >= 0) & (cells[pos] == nb), pos, -1)
+
+
+def grow_objects(core, nb, dilate=False):
+    """``core`` (bool, per cell of a cell subset) plus the cells it encloses and (if
+    ``dilate``) the cells that share an edge with a core cell.
+
+    ``nb``: edge neighbours from ``edge_neighbours``. Enclosed: the non-core cells
+    connected through shared edges into a region that does not touch the edge of the
+    subset (a cell with an edge neighbour outside it). Both are taken from ``core``
+    alone, so the order does not matter.
+    """
+    ok = nb >= 0
+    has_core_nb = (ok & core[np.where(ok, nb, 0)]).any(0)
+    # regions of non-core cells, linked through shared edges
+    bg = ~core
+    link = ok & bg[np.where(ok, nb, 0)] & bg
+    rows = np.broadcast_to(np.arange(core.size), nb.shape)[link]
+    n, lab = connected_components(coo_matrix((np.ones(rows.size, bool), (rows, nb[link])),
+                                             shape=(core.size, core.size)), directed=False)
+    at_edge = np.zeros(n, bool)
+    at_edge[lab[~ok.all(0)]] = True
+    enclosed = bg & ~at_edge[lab]
+    return core | enclosed | (has_core_nb if dilate else False)

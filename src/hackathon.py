@@ -254,8 +254,11 @@ def precip_snapshot(name, time, zoom):
 # snapshots: the sum of ``vars`` (``factor`` to kg m-2), averaged over the steps at
 # time + ``offsets``. hsc0021: hourly means over the hour ending at the label
 # (cloud liquid, ice, rain, snow, graupel). IFS: instantaneous (cloud liquid,
-# ice, rain, snow). NICAM: only cloud liquid and ice, 3-hourly at :30 (01:30,
-# 04:30, ...), so the two steps 1.5 h before and after are averaged.
+# ice, rain, snow). NICAM: liquid and ice water path (clwvi, clivi), which include
+# precipitation (their sum equals the column integral of the 3D qall, which holds
+# rain below cloud base; clivi equals the integral of qall where T < 0 C, so it holds
+# all frozen hydrometeors), 3-hourly MEANS labelled at :30 (01:30, 04:30, ...), so
+# averaging the two steps 1.5 h before and after gives the 6-h mean centred on the snapshot.
 WATER_PATH = {
     "hsc0021": dict(group="PT1H_mean_z9", vars=("clwvi", "clivi", "qrvi", "qsvi", "qgvi"),
                     zoom=9, offsets=("0min",)),
@@ -264,6 +267,11 @@ WATER_PATH = {
     "nicam_gl11": dict(kwargs=dict(time="PT3H", zoom=9), vars=("clwvi", "clivi"), zoom=9,
                        offsets=("-90min", "90min")),
 }
+# Frozen hydrometeors only (subset of WATER_PATH vars): ice water path incl. snow
+# and graupel. hsc0021 has no hail, IFS no graupel. NICAM clivi includes the frozen
+# precipitation (tropical mean within 1 % of the integral of qall where T < 0 C).
+ICE_WATER_PATH = {"hsc0021": ("clivi", "qsvi", "qgvi"), "ifs_tco3999_rcbmf": ("tciw", "tcsw"),
+                  "nicam_gl11": ("clivi",)}
 
 
 @cache
@@ -277,15 +285,16 @@ def open_water_path(name):
     return ds[list(wp["vars"])]
 
 
-def water_path_snapshot(name, time, zoom):
+def water_path_snapshot(name, time, zoom, variables=None):
     """Global total hydrometeor water path (kg m-2) at one 6-hourly time, block
     mean to ``zoom`` (see WATER_PATH). Steps missing at the end of the run are
-    skipped."""
+    skipped. ``variables`` (a subset of the WATER_PATH vars, e.g.
+    ICE_WATER_PATH[name]) sums only those."""
     wp = WATER_PATH[name]
     ds = open_water_path(name)
     steps = [pd.Timestamp(time) + pd.Timedelta(o) for o in wp["offsets"]]
     steps = [s for s in steps if s in ds.indexes["time"]]
-    x = sum(ds[v].sel(time=steps).values.astype("f8").mean(0) for v in wp["vars"])
+    x = sum(ds[v].sel(time=steps).values.astype("f8").mean(0) for v in variables or wp["vars"])
     return block_mean(x, wp["zoom"], zoom)
 
 

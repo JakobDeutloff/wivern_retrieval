@@ -10,7 +10,7 @@
 # and its isentropic flux (src.dcs.iso_flux, as in dcs_toocan_isoflux.py) is
 # summed per category. Tb is from the hourly OLR TOOCAN tracked (so category 2 is
 # consistent with the labels); the water path per run is described at
-# WATER_PATH in src/hackathon.py (NICAM: only cloud liquid and ice, 3-hourly,
+# WATER_PATH in src/hackathon.py (NICAM: liquid + ice water path, 3-hourly,
 # mean of the steps 1.5 h before and after the snapshot).
 #
 # Same 70 snapshots (TIMES) as dcs_toocan_isoflux.py. Needs the "hackathon3" env
