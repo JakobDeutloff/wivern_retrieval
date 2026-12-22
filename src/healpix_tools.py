@@ -45,6 +45,25 @@ def coarsen(x, zoom_from, zoom_to):
 
 
 @cache
+def land_mask(zoom):
+    """Boolean mask of the cells whose centre lies on land (Natural Earth 1:110m land,
+    cartopy's offline copy), within 45S-45N only (False poleward). Computed at
+    min(zoom, 9); finer zooms inherit the mask of their parent."""
+    import shapely
+    from cartopy.io import shapereader
+
+    z = min(zoom, 9)
+    land = shapely.union_all(list(shapereader.Reader(
+        shapereader.natural_earth("110m", "physical", "land")).geometries()))
+    lon, lat = hp.pix2ang(hp.order2nside(z), np.arange(12 * 4**z), nest=True, lonlat=True)
+    lon = np.where(lon > 180, lon - 360, lon)
+    mask = np.zeros(lon.size, bool)
+    band = np.abs(lat) <= 45
+    mask[band] = shapely.contains_xy(land, lon[band], lat[band])
+    return np.repeat(mask, 4 ** (zoom - z))
+
+
+@cache
 def lat_band(zoom, lat_max):
     """Boolean mask of the cells whose centre lies within +-lat_max (deg)."""
     nside = hp.order2nside(zoom)
