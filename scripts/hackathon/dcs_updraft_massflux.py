@@ -326,7 +326,9 @@ if RECOMPUTE or not os.path.exists(DCS_FILE):
 trop_cells = np.flatnonzero(TROPICS)
 nbin = DIST_EDGES.size
 for defn in UPDRAFT_VARS:
-    if not RECOMPUTE and os.path.exists(dist_file(defn)):
+    # sum_w (sum of w of the cells, for the comparison with EarthCARE in
+    # earthcare_dcs_w500.py) was added later: files without it are rebuilt
+    if not RECOMPUTE and os.path.exists(dist_file(defn)) and "sum_w" in pd.read_csv(dist_file(defn), nrows=1):
         continue
     dist_parts = []
     for name in RUNS:
@@ -338,9 +340,12 @@ for defn in UPDRAFT_VARS:
             other &= ~up
             dist = distance_to(trop_cells[other], trop_cells[up], DIST_EDGES[-1])
             b = np.minimum(np.digitize(dist, DIST_EDGES) - 1, nbin - 1)  # beyond (inf): last bin
+            with xr.open_dataset(cache_file(name, t)) as ds:
+                w = np.nan_to_num(ds.w_flux_level.values.astype("f8"))
             dist_parts.append(pd.DataFrame(dict(
                 run=name, time=t, bin=np.arange(nbin), d_lo=DIST_EDGES, d_hi=np.append(DIST_EDGES[1:], np.inf),
-                n_cells=np.bincount(b, minlength=nbin), net=np.bincount(b, net_flux(name, t)[other], nbin))))
+                n_cells=np.bincount(b, minlength=nbin), net=np.bincount(b, net_flux(name, t)[other], nbin),
+                sum_w=np.bincount(b, w[other], nbin))))
             print(f"distances ({defn}) {SIMS[name]['label']} {t}", flush=True)
     pd.concat(dist_parts, ignore_index=True).to_csv(dist_file(defn), index=False)
 dcs = pd.read_csv(DCS_FILE, parse_dates=["time"])
